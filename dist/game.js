@@ -841,7 +841,7 @@ function showLoadSlots(){
 function exportGame(){
  const value=AdventureSaves.backup(snapshot(),saveBook);
  const blob=new Blob([JSON.stringify(value,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=url;a.download='Lucid-Square-Alderwatch-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)
+ a.href=url;a.download='Fall-of-the-Veiled-Throne-Alderwatch-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
 async function importGame(file){
  if(!file)return;
@@ -858,7 +858,7 @@ function showBackups(message=''){
  bind('exportGame',exportGame);bind('chooseImport',()=>$('importFile').click());$('importFile').onchange=e=>importGame(e.target.files?.[0]);bind('backupBack',showMenu)
 }
 function showMenu(){
- show('<small class="kicker">LUCID SQUARE · ADVENTURE PREVIEW</small><h2>Paused</h2><div class="stack"><button id="resume" class="primary">Resume</button><button id="openCharacter">Character</button><button id="saveGame">Save game</button><button id="loadGame">Load game</button><button id="backups">Backups</button><button id="rendererTest">Engine comparison</button><button id="fit">Zoom to wider view</button><button id="voiceSetting">Natural device voice: '+(state.voice?'On':'Off')+'</button><button id="reset" class="ghost">'+(profileReview?'Try another character':'Restart chapter')+'</button></div>');
+ show('<small class="kicker">FALL OF THE VEILED THRONE · ADVENTURE PREVIEW</small><h2>Paused</h2><div class="stack"><button id="resume" class="primary">Resume</button><button id="openCharacter">Character</button><button id="saveGame">Save game</button><button id="loadGame">Load game</button><button id="backups">Backups</button><button id="rendererTest">Engine comparison</button><button id="fit">Zoom to wider view</button><button id="voiceSetting">Natural device voice: '+(state.voice?'On':'Off')+'</button><button id="reset" class="ghost">'+(profileReview?'Try another character':'Restart chapter')+'</button></div>');
  bind('resume',close);bind('openCharacter',()=>showCharacter());bind('saveGame',showSaveSlots);bind('loadGame',showLoadSlots);bind('backups',showBackups);bind('rendererTest',()=>window.rendererTrial?.show());
  bind('fit',()=>{let b=bounds();cam.anchor=null;cam.targetZoom=limitZoom(Math.min(b.w/W,b.h/H));centerOnHero();close()});
  bind('voiceSetting',()=>{state.voice=!state.voice;save();showMenu();if(state.voice&&!naturalVoice())toast('No enhanced English voice detected. Voice stays silent.')});

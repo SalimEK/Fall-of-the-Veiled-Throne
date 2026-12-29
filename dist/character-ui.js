@@ -13,7 +13,7 @@ function beginCharacterCreation(legacy=false){
  showCreator(1)
 }
 function creatorName(){const el=$('heroName');if(el&&typeof el.value==='string')creatorDraft.name=el.value}
-function creatorHeader(step,title){return '<div class="creator-brand"><small>LUCID SQUARE · THE SHATTERED COVENANT</small><h2>'+esc(title)+'</h2><p class="gold">Step '+step+' of 3</p></div>'}
+function creatorHeader(step,title){return '<div class="creator-brand"><small>FALL OF THE VEILED THRONE</small><h2>'+esc(title)+'</h2><p class="gold">Step '+step+' of 3</p></div>'}
 function showCreator(step){
  const D=creatorDraft,R=RealmCharacter,cls=R.CLASSES[D.classId];
  let content='',title='';
@@ -59,7 +59,7 @@ function showCharacter(tab='attributes'){
   body='<h3>Equipment slots</h3><div class="equipment-slots">'+Object.entries(R.SLOTS).map(([slot,label])=>{const id=c.equipped[slot];return '<button id="slot-'+slot+'" class="equipment-slot">'+(id?gearIcon(id):'<span class="slot-empty">—</span>')+'<b>'+esc(label)+'</b><small>'+esc(id?R.ITEMS[id].name:'Empty')+'</small></button>'}).join('')+'</div><h3>Owned gear and supplies</h3><div class="equipment-grid">'+Object.entries(c.gear).filter(([id,q])=>q>0).map(([id,q])=>'<button id="gearDetail-'+id+'">'+gearIcon(id)+'<b>'+esc(R.ITEMS[id].name)+'</b><small>'+(Object.values(c.equipped).includes(id)?'Equipped':id==='restorative'?'Quantity: '+q:'In satchel')+'</small></button>').join('')+'</div><p class="char-muted">Select an item to inspect its effects, equip it or use it.</p>';
  }
  const review=c.legacyReview?'<button id="personalizeHero" class="ghost wide">Personalize your existing character</button>':'';
- show('<small class="kicker">LUCID SQUARE · CHARACTER</small>'+header+charTabs(tab)+body+review+'<button id="charClose" class="ghost room-leave">Return to adventure</button>',{viewKey:'character:sheet:'+tab});
+ show('<small class="kicker">FALL OF THE VEILED THRONE · CHARACTER</small>'+header+charTabs(tab)+body+review+'<button id="charClose" class="ghost room-leave">Return to adventure</button>',{viewKey:'character:sheet:'+tab});
  for(const v of ['attributes','skills','equipment'])bind('charTab-'+v,()=>showCharacter(v));bind('charTab-journal',()=>showJournal());
  bind('charClose',close);if(c.legacyReview)bind('personalizeHero',()=>beginCharacterCreation(true));
  for(const k of R.ATTR)bind('levelAttr-'+k,()=>{if(R.allocate(c,state.xp,k)){save();showCharacter('attributes')}});

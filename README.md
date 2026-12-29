@@ -5,9 +5,9 @@ This is the standalone RPG development repository for **Fall of the Veiled Thron
 ## Development snapshot
 - Imported from the latest Alderwatch engine-comparison prototype (revision 14, source commit `8e63879cfd936eced71fbdafb89f70fedc9abcec`), which includes the original browser renderer and the optional Phaser renderer, the class system, the illustrated encounters, and the character artwork.
 - The earlier chapter prototype remains separately archived in its original Site. The import does not alter either previously hosted preview.
-- No deployment or GitHub Pages workflow is configured. The existing project-specific hosting metadata is deliberately excluded from this repository.
+- The GitHub Pages workflow deploys only the tested `dist/` runtime from main. The existing private Site project metadata remains excluded. This is an early prototype, not a finished campaign.
 - Legacy save format and local storage identifiers are retained for backup compatibility. Browser storage is origin-specific; use the existing Menu → Export/Import workflow to move a player's own progress if needed. No actual player records or backups are included.
-- The inherited logo artwork is retained from the original prototype pending a dedicated adventure logo decision.
+- The approved Fall of the Veiled Throne emblem is used in the intro, chapter-completion screen, browser favicon and Home Screen icon. It is retained in full resolution as `dist/assets/logo.png`. The smaller device icons are resized from that exact artwork.
 
 ## Run locally
 From the repository root, run `python3 -m http.server 8000 --directory dist` and open `http://localhost:8000/`. No package installation or API keys are required.
