@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"><meta name="theme-color" content="#230f1c"><title>Fall of the Veiled Throne</title><link rel="icon" href="assets/logo.png"><link rel="stylesheet" href="style.css?v=20"></head>
+<body>
+<main id="game" aria-label="Alderwatch adventure">
+ <div id="topbar" aria-label="Adventure status">
+ <header id="hud"><button class="identity" id="characterOpen" aria-label="Open character sheet"><img id="heroPortrait" src="assets/character/portrait-arcanist.webp" alt=""><div><span id="heroClass" class="gold">ARCANIST</span><strong id="level">Level 1</strong><div class="xp"><i id="xpBar"></i></div></div></button>
+ <div class="location"><strong>Alderwatch</strong><small>NONABEL · CHAPTER I</small><button id="minimap" aria-label="Village map"><img src="assets/village.jpg" alt=""><i id="minipin"></i><b id="minigoal"></b></button></div></header>
+ <div id="quest" aria-live="polite"><small>QUEST</small><b id="objective">Find Bram at the forge.</b></div>
+ </div>
+ <div id="viewport" tabindex="0" aria-label="Tap a road to move; keyboard arrows also work"><div id="phaserSurface" aria-hidden="true"></div><div id="world">
+  <img class="map" src="assets/village.jpg" alt="" draggable="false">
+  <div class="glow forge"></div><div class="glow spring"></div><div class="glow river"></div>
+  <div id="worldItems"></div><div id="actors"></div><div id="markers"></div><div id="occlusions"></div><div id="heroLayer"></div>
+ </div></div>
+ <div id="toast" aria-live="polite"></div><div id="npcBark" role="status" aria-live="polite" hidden></div>
+ <div id="joystick" role="application" aria-label="Movement joystick"><span></span><i></i></div>
+ <div id="controls"><div class="zoomrow"><button id="center" aria-label="Center on hero" title="Center on hero" aria-pressed="false">⌖</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div><div class="actionrow"><button id="interact"><span>◆</span> Interact</button><button id="bag"><span>▣</span> Bag</button><button id="journal"><span>▤</span> Journal</button><button id="menu"><span>☰</span> Menu</button></div></div>
+ <p id="guide">Tap to walk · Drag to look around · Pinch to zoom · ⌖ Center</p>
+ <div id="overlay" hidden><div id="shade"></div><section id="dialog" role="dialog" aria-modal="true" aria-label="Adventure dialog"><button id="close" aria-label="Close dialog">×</button><div id="dialogBody"></div></section></div>
+</main>
+<script src="chess.js"></script><script src="encounter.js"></script><script src="watchfire.js"></script><script src="navigation.js?v=8"></script><script src="alderwatch-terrain.js?v=10"></script><script src="character.js?v=3"></script><script src="saves.js?v=11"></script><script src="realm-quest.js?v=1"></script><script src="npc-behavior.js?v=1"></script><script src="character-ui.js?v=4"></script><script src="game.js?v=20"></script><script src="render-resolution.js?v=2"></script><script src="renderer-trial.js?v=9"></script>
+</body></html>

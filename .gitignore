@@ -1,0 +1,12 @@
+# Local testing and personal game backups
+node_modules/
+.DS_Store
+.env
+.env.*
+*.local
+*.bak
+*.log
+__pycache__/
+.openai/
+playwright-report/
+test-results/
