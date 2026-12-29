@@ -29,15 +29,28 @@
   try {
   const P=window.Phaser;
   let failed=false;
-  const viewportDensity=()=>RealmRenderResolution(bounds().w,bounds().h,params.has('qa')&&params.has('qaDpr')?Number(params.get('qaDpr')):window.devicePixelRatio);
+  let mobileDensityCap=Infinity,lastTune=0;
+  const viewportDensity=()=>RealmRenderResolution(bounds().w,bounds().h,Math.min(mobileDensityCap,params.has('qa')&&params.has('qaDpr')?Number(params.get('qaDpr')):window.devicePixelRatio||1));
+  function tuneDensity(current){
+   if(document.hidden||overlayOpen||active-lastTune<180||frames.length<120)return;
+   lastTune=active;
+   if(current.game.renderer.type!==P.WEBGL)return; // fallback renderer has its own cost profile
+   const cap=RealmRenderResolution.nextCap(frames,density.scale,Math.min(bounds().w,bounds().h));
+   if(cap===null)return;
+   mobileDensityCap=Math.min(mobileDensityCap,cap);density=viewportDensity();
+   current.scale.resize(density.width,density.height);sizeCanvas(current.game.canvas);
+  }
   density=viewportDensity();
+  const initialSkin=heroTexture();
+  function skinPath(key){return key==='hero'?'assets/hero-atlas.png':'assets/character/'+key+'.webp'}
   function sizeCanvas(canvas){canvas.style.width=density.cssW+'px';canvas.style.height=density.cssH+'px';canvas.dataset.density=density.scale.toFixed(2)}
   class WorldScene extends P.Scene{
    constructor(){super('Alderwatch')}
    preload(){
     this.load.on('loaderror',f=>{failed=true;fail='Unable to load '+f.key});
     this.load.image('village','assets/village.jpg');
-    this.load.spritesheet('hero','assets/hero-atlas.png',{frameWidth:156,frameHeight:240});for(const id of Object.keys(RealmCharacter.APPEARANCES).filter(id=>id!=='arcanist'))this.load.spritesheet('hero-'+id,'assets/character/hero-'+id+'.webp',{frameWidth:156,frameHeight:240});
+    // Only the current character is needed on cold startup. Other skins load when selected.
+    this.load.spritesheet(initialSkin,skinPath(initialSkin),{frameWidth:156,frameHeight:240});
     for(let i=0;i<4;i++)this.load.spritesheet('npc-'+i,'assets/npc-'+i+'-walk-atlas.webp',{frameWidth:148,frameHeight:228});
     for(const id of Object.keys(bagItems))this.load.image('item-'+id,itemArt(id));this.load.image('item-cache',itemArt('cache'));
     for(const art of ['ward-brazier','ward-brazier-lit','ward-wall','ward-wall-lit'])this.load.image(art,'assets/'+art+'.webp');
@@ -47,6 +60,11 @@
    create(){
     if(failed){setTimeout(()=>fallback(fail),0);return}
     scene=this;this.stage=this.add.container(0,0);
+    this.pendingSkins=new Set();
+    this.load.on('filecomplete',key=>this.pendingSkins.delete(key));
+    this.load.on('loaderror',file=>{if(this.pendingSkins.delete(file.key))setTimeout(()=>fallback('Character artwork did not load. Original renderer retained.'),0)});
+    // The initial visual viewport can settle while textures are loading on iOS.
+    updateViewportBounds();density=viewportDensity();this.scale.resize(density.width,density.height);
     const map=this.add.image(0,0,'village').setOrigin(0,0).setDepth(-1000);this.stage.add(map);
     this.glows=[];
     for(const [i,g] of [[0,[1124,180,120,100,'255,140,61']],[1,[375,457,92,55,'145,202,255']],[2,[1415,645,130,63,'154,223,255']]]){
@@ -62,9 +80,10 @@
       const group=this.add.container(a.x,a.y);
       const shadow=this.add.ellipse(0,-3,a.w*.54,a===hero?10:8,0x000000,.36);
       if(a===hero)shadow.setStrokeStyle(1,0xcaa85a,.5);
-      const sprite=this.add.sprite(0,0,a===hero?heroTexture():a.sprite,animationFrame(a,false)).setOrigin(.5,1).setDisplaySize(a.w,a.h);
+      const skin=a===hero?(this.textures.exists(heroTexture())?heroTexture():initialSkin):a.sprite;
+      const sprite=this.add.sprite(0,0,skin,animationFrame(a,false)).setOrigin(.5,1).setDisplaySize(a.w,a.h);
       group.add([shadow,sprite]);this.stage.add(group);
-      this.actors.set(a.id,{a,group,sprite,lastFrame:-1,lastFlip:null});
+      this.actors.set(a.id,{a,group,sprite,skin,lastFrame:-1,lastFlip:null});
     }
     sizeCanvas(this.game.canvas);this.sync();
     document.getElementById('viewport').classList.add('phaser-active');
@@ -78,7 +97,11 @@
     for(const entry of this.actors.values()){
       const {a,group,sprite}=entry;
       group.setPosition(a.x,a.y).setDepth(a===hero&&!heroBehindWell()?1200:Math.floor(a.y));if(a.bridgeGuard)group.setVisible(!a.hidden);
-      if(a===hero&&entry.skin!==heroTexture()){sprite.setTexture(heroTexture()).setDisplaySize(a.w,a.h);entry.skin=heroTexture();entry.lastFrame=-1}
+      if(a===hero&&entry.skin!==heroTexture()){
+       const key=heroTexture();
+       if(this.textures.exists(key)){sprite.setTexture(key).setDisplaySize(a.w,a.h);entry.skin=key;entry.lastFrame=-1}
+       else if(!this.pendingSkins.has(key)){this.pendingSkins.add(key);this.load.spritesheet(key,skinPath(key),{frameWidth:156,frameHeight:240});if(!this.load.isLoading())this.load.start()}
+      }
       const frame=a.lastFrame>=0?a.lastFrame:animationFrame(a,false);
       if(entry.lastFrame!==frame){sprite.setFrame(frame);entry.lastFrame=frame}
       if(entry.lastFlip!==a.flip){sprite.setFlipX(a.flip);entry.lastFlip=a.flip}
@@ -109,11 +132,11 @@
     for(const [i,glow] of this.glows.entries())glow.setAlpha(.68+.30*Math.sin(performance.now()/950+i));
     this.stage.sort('depth');
    }
-   update(){if(!window.phaserWorldActive)return;const now=performance.now();record(now);tick(now,false);this.sync()}
+   update(){if(!window.phaserWorldActive)return;const now=performance.now();record(now);tuneDensity(this);tick(now,false);this.sync()}
   }
   engine=new P.Game({type:P.AUTO,parent:'phaserSurface',width:density.width,height:density.height,backgroundColor:'#141016',pixelArt:false,antialias:true,render:{roundPixels:false},input:{keyboard:false,mouse:false,touch:false,gamepad:false},audio:{noAudio:true},fps:{target:60,forceSetTimeOut:false,smoothStep:false},scale:{mode:P.Scale.NONE,autoCenter:P.Scale.NO_CENTER},scene:WorldScene});
   addEventListener('realmviewportresize',()=>{if(window.phaserWorldActive&&scene){density=viewportDensity();engine.scale.resize(density.width,density.height);sizeCanvas(engine.canvas);scene.sync()}});
-  document.addEventListener('visibilitychange',()=>{lastTime=performance.now();frameLast=0});
+  document.addEventListener('visibilitychange',()=>{lastTime=performance.now();frameLast=0;if(!document.hidden)updateViewportBounds()});
   setTimeout(()=>{if(!ready)fallback('Phaser initialization timed out. Original renderer retained.')},15000);
   }catch(e){fallback('Phaser initialization failed: '+e.message)}
  }

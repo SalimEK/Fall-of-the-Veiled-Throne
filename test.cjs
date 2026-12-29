@@ -13,7 +13,7 @@ function boot(search="?qa=test"){
   get innerHTML(){return this._html}
  }
  const get=id=>{if(!nodes.has(id))nodes.set(id,new N());return nodes.get(id)};
- let ctx={console,URLSearchParams,location:{search},localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)},document:{getElementById:get,createElement:t=>new N(t),addEventListener:()=>{}},addEventListener(){},requestAnimationFrame(){},setTimeout:(fn)=>{fn();return 1},clearTimeout(){},Image:class{decode(){return Promise.resolve()}},speechSynthesis:{cancel(){},getVoices(){return []}},Math,Date};ctx.window=ctx;vm.createContext(ctx);for(let f of ['chess.js','encounter.js','watchfire.js','navigation.js','alderwatch-terrain.js','character.js','saves.js','realm-quest.js','npc-behavior.js','character-ui.js','game.js'])vm.runInContext(fs.readFileSync(root+f,'utf8'),ctx,{filename:f});return{ctx,nodes,get,run:code=>vm.runInContext(code,ctx)}
+ let ctx={console,URLSearchParams,location:{search},localStorage:{getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)},document:{getElementById:get,createElement:t=>new N(t),addEventListener:()=>{}},addEventListener(){},dispatchEvent(){},Event:class{constructor(type){this.type=type}},requestAnimationFrame(){},setTimeout:(fn)=>{fn();return 1},clearTimeout(){},Image:class{decode(){return Promise.resolve()}},speechSynthesis:{cancel(){},getVoices(){return []}},Math,Date};ctx.window=ctx;vm.createContext(ctx);for(let f of ['chess.js','encounter.js','watchfire.js','navigation.js','alderwatch-terrain.js','character.js','saves.js','realm-quest.js','npc-behavior.js','character-ui.js','game.js'])vm.runInContext(fs.readFileSync(root+f,'utf8'),ctx,{filename:f});return{ctx,nodes,get,run:code=>vm.runInContext(code,ctx)}
 }
 let {ctx,get,run}=boot();
 const click=id=>{assert(typeof get(id).onclick==='function','missing action '+id);get(id).onclick()};
@@ -344,3 +344,32 @@ for(const id of RC.ids){const male=RC.create({classId:id,appearance:RC.defaultAp
 const priorFighter=RC.sanitize({...RC.base('knight',200,{legacy:true}),version:2,appearance:'knight'},200);assert.equal(priorFighter.gender,'female');assert.equal(priorFighter.appearance,'knight');assert.equal(priorFighter.classId,'knight');
 memory.clear();const newclass=boot('?qa=eight-classes');const gc=id=>{assert.equal(typeof newclass.get(id).onclick,'function',id);newclass.get(id).onclick()};gc('enter');assert(newclass.get('dialogBody').innerHTML.includes('portrait-knight-m.webp'));gc('gender-female');assert(newclass.get('dialogBody').innerHTML.includes('portrait-knight.webp'));gc('chooseClass-paladin');assert(newclass.get('dialogBody').innerHTML.includes('council surrendered'));gc('creatorNext');gc('creatorNext');gc('recommended');gc('creatorFinish');assert(newclass.run("state.character.gender==='female'&&state.character.appearance==='paladin-f'&&state.character.classId==='paladin'"));newclass.run("room('apothecary')");gc('useAbility-oath');assert(newclass.run("state.character.used.includes('oath')&&state.renown===2"));gc('abilityContinue');newclass.run("close();state.character=RealmCharacter.create({classId:'druid',appearance:'druid-m',name:'Druid',background:'wanderer',alignment:'Neutral Good',allocation:RealmCharacter.recommended('druid')},state.xp);room('apothecary')");gc('useAbility-verdant');assert(newclass.run("state.character.used.includes('verdant')&&state.character.gear.restorative===3"));
 console.log('All eight class stories, 16 gender appearances, equal mechanics by gender, old appearance preservation and distinct Paladin/Druid actions verified.');
+
+// Installed-window resize regression: transient cold-load geometry, then settled portrait and rotate.
+const cameraQA=boot();
+const cRun=cameraQA.run;
+const covered='cam.zoom*W>=bounds().w-.001 && cam.zoom*H>=bounds().h-.001 && cam.x<=.001 && cam.y<=.001 && cam.x+W*cam.zoom>=bounds().w-.001 && cam.y+H*cam.zoom>=bounds().h-.001';
+cRun("viewBounds={w:430,h:150};initCam();camera(.016);$('viewport').clientWidth=430;$('viewport').clientHeight=780;updateViewportBounds()");
+assert(cRun(covered),'cold-installed portrait resize must fill entire map viewport');
+cRun("zoomBy(.001);for(let i=0;i<70;i++)camera(.016)");
+assert(cRun(covered),'maximum zoom-out must not show black bars');
+cRun("panCamera(-25,-15);$('viewport').clientWidth=780;$('viewport').clientHeight=430;updateViewportBounds()");
+assert(cRun('cam.manual'));assert(cRun(covered),'landscape rotation must fill the world and preserve camera mode');
+cRun("centerOnHero();camera(.016);$('viewport').clientWidth=430;$('viewport').clientHeight=780;updateViewportBounds()");
+assert(cRun(covered),'rotation back to portrait must fill both axes');
+const renderer=fs.readFileSync(root+'renderer-trial.js','utf8'),gameSource=fs.readFileSync(root+'game.js','utf8');
+assert(renderer.includes('this.load.spritesheet(initialSkin,skinPath(initialSkin)'));
+assert(!renderer.includes("Object.keys(RealmCharacter.APPEARANCES).filter"));
+assert(!gameSource.includes("Object.keys(RealmCharacter.APPEARANCES).filter(id=>id!=='arcanist').map"));
+assert(gameSource.includes("if(schedule)requestAnimationFrame(tick)"));
+assert(renderer.includes("updateViewportBounds();density=viewportDensity();this.scale.resize"));
+assert(gameSource.includes('class="intro-logo" src="assets/icon-192.png"'));
+console.log('Cold portrait/landscape, max zoom-out, single animation loop, lazy hero textures and reduced intro-logo payload: passed.');
+
+const resolution=require(root+'render-resolution.js');
+assert.equal(resolution.nextCap(Array(120).fill(16.7),3,430),null);
+assert(Math.abs(resolution.nextCap(Array(120).fill(33),3,430)-2.55)<.001);
+assert.equal(resolution.nextCap(Array(120).fill(33),2,430),null);
+assert.equal(resolution.nextCap(Array(120).fill(33),3,720),null);
+assert.equal(resolution.nextCap(Array(80).fill(33),3,430),null);
+console.log('Adaptive mobile graphics: sustained slow frames lower render density only when needed; normal frame rate retains full resolution.');

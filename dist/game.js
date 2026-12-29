@@ -158,7 +158,7 @@ function occlusion(poly,z){const d=document.createElement('div');d.className='oc
 const wellMask=occlusion([[827,299],[886,246],[948,252],[990,299],[1009,385],[980,428],[930,448],[854,439],[814,402],[814,346]],452);
 occlusion([[341,381],[381,349],[421,378],[448,425],[463,455],[450,480],[413,504],[347,498],[310,468],[317,426]],512);
 occlusion([[1156,459],[1193,441],[1243,445],[1250,478],[1236,509],[1184,526],[1155,510]],528);
-const preload=['hero-atlas.png',...Object.keys(RealmCharacter.APPEARANCES).filter(id=>id!=='arcanist').map(id=>'character/hero-'+id+'.webp'),...npcs.map(n=>npcArt(n)),...bridgeClerics.map(n=>npcArt(n))].map(name=>{let i=new Image();i.src='assets/'+name;if(i.decode)i.decode().catch(()=>{});return i});
+// CSS sprites already request their own textures. Do not eagerly download/decode every alternate hero appearance. The selected sprite is loaded by the renderer as needed.
 function animationFrame(a,moving){
  if(a===hero)return (a.back?0:8)+(moving?(state.character.appearance==='arcanist'?Math.floor(a.phase)%8:1+Math.floor(a.phase)%7):0);
  if(a.bridgeGuard)return RealmNPC.pose(a,moving,lastTime);
@@ -364,8 +364,10 @@ function renderMarkers(){
  setMapPosition($('minipin'),hero);
 }
 let viewBounds={w:$('viewport').clientWidth,h:$('viewport').clientHeight};function bounds(){return viewBounds}
-function limitZoom(z){let b=bounds(),fit=Math.min(b.w/W,b.h/H);return Math.max(fit,Math.min(2.05,z))}
-function initCam(){let b=bounds();cam.zoom=cam.targetZoom=limitZoom(Math.max(b.w/W,b.h/H)*1.20);cam.ready=false}
+// Fill both viewport axes, not the smaller 'contain' scale that letterboxes wide maps in portrait.
+function coverZoom(b=bounds()){return Math.max(0.001,b.w/W,b.h/H)}
+function limitZoom(z,b=bounds()){const floor=coverZoom(b),value=Number.isFinite(z)?z:floor*1.20;return Math.max(floor,Math.min(Math.max(2.05,floor),value))}
+function initCam(){cam.zoom=cam.targetZoom=limitZoom(coverZoom()*1.20);cam.ready=false}
 initCam();
 function camLimits(x,y,z){let {w,h}=bounds(),zw=W*z,zh=H*z;return {x:zw<w?(w-zw)/2:Math.max(w-zw,Math.min(0,x)),y:zh<h?(h-zh)/2:Math.max(h-zh,Math.min(0,y))}}
 // Movement never changes the selected camera mode; only the Center control resumes follow.
@@ -375,7 +377,7 @@ function freeCamera(){cam.manual=true;cam.recenter=false;refreshCameraButton()}
 function panCamera(dx,dy){freeCamera();cam.anchor=null;let p=camLimits(cam.x+dx,cam.y+dy,cam.zoom);cam.x=p.x;cam.y=p.y;camera(0)}
 function anchoredZoom(z,screenX,screenY,worldPoint=null){freeCamera();let p=worldPoint||{x:(screenX-cam.x)/cam.zoom,y:(screenY-cam.y)/cam.zoom};cam.anchor={wx:p.x,wy:p.y,sx:screenX,sy:screenY};cam.targetZoom=limitZoom(z)}
 function zoomBy(f,screenX,screenY){let b=bounds();if(cam.manual||Number.isFinite(screenX)){anchoredZoom(cam.targetZoom*f,screenX??b.w/2,screenY??b.h/2)}else cam.targetZoom=limitZoom(cam.targetZoom*f)}
-function camera(dt){let {w,h}=bounds(),oldZoom=cam.zoom;cam.zoom+=(cam.targetZoom-cam.zoom)*Math.min(1,dt*10);if(Math.abs(cam.targetZoom-cam.zoom)<.0005)cam.zoom=cam.targetZoom;
+function camera(dt){let {w,h}=bounds(),oldZoom=cam.zoom;cam.zoom+=(cam.targetZoom-cam.zoom)*Math.min(1,dt*10);if(Math.abs(cam.targetZoom-cam.zoom)<.0005)cam.zoom=cam.targetZoom;cam.zoom=limitZoom(cam.zoom);
  let x=cam.x,y=cam.y;
  if(cam.manual){if(cam.anchor){x=cam.anchor.sx-cam.anchor.wx*cam.zoom;y=cam.anchor.sy-cam.anchor.wy*cam.zoom;if(cam.zoom===cam.targetZoom)cam.anchor=null}let p=camLimits(x,y,cam.zoom);cam.x=p.x;cam.y=p.y;cam.ready=true}
  else{
@@ -385,17 +387,31 @@ function camera(dt){let {w,h}=bounds(),oldZoom=cam.zoom;cam.zoom+=(cam.targetZoo
   if(!cam.ready){cam.x=p.x;cam.y=p.y;cam.ready=true}else{let f=Math.min(1,dt*10);cam.x+=(p.x-cam.x)*f;cam.y+=(p.y-cam.y)*f}
   if(cam.recenter&&Math.hypot(p.x-cam.x,p.y-cam.y)<.8){cam.x=p.x;cam.y=p.y;cam.recenter=false}
  }
+ // Interpolating a camera near a shrinking world must never overshoot its new edges.
+ const visible=camLimits(cam.x,cam.y,cam.zoom);cam.x=visible.x;cam.y=visible.y;
  const tf='translate3d('+cam.x.toFixed(2)+'px,'+cam.y.toFixed(2)+'px,0) scale('+cam.zoom.toFixed(4)+')';if(cam.last!==tf){if(!window.phaserWorldActive)$('world').style.transform=tf;cam.last=tf}}
 // The status band owns its own space. React to map-container size changes as well
 // as window resizes (e.g. a two-line quest title or rotation on mobile).
 function updateViewportBounds(){
  const next={w:$('viewport').clientWidth,h:$('viewport').clientHeight};
  if(!next.w||!next.h||next.w===viewBounds.w&&next.h===viewBounds.h)return;
- viewBounds=next;cam.targetZoom=limitZoom(cam.targetZoom);
- if(cam.manual){let p=camLimits(cam.x,cam.y,cam.zoom);cam.x=p.x;cam.y=p.y}else cam.ready=false;
+ // Preserve the same relative magnification and world-space focal point when the
+ // installed app's first layout, status bar, orientation or viewport settles.
+ const old=viewBounds,oldFloor=coverZoom(old),oldZ=Math.max(.001,cam.zoom);
+ const focal={x:(old.w/2-cam.x)/oldZ,y:(old.h/2-cam.y)/oldZ};
+ viewBounds=next;
+ if(!old.w||!old.h||!cam.ready){cam.zoom=cam.targetZoom=limitZoom(coverZoom()*1.20)}
+ else {const ratio=coverZoom()/oldFloor;cam.zoom=limitZoom(cam.zoom*ratio);cam.targetZoom=limitZoom(cam.targetZoom*ratio)}
+ cam.anchor=null;
+ if(cam.manual){let p=camLimits(next.w/2-focal.x*cam.zoom,next.h/2-focal.y*cam.zoom,cam.zoom);cam.x=p.x;cam.y=p.y}
+ else cam.ready=false;
+ // Update immediately, before a Phaser surface resize samples the camera.
+ camera(0);
  dispatchEvent(new Event('realmviewportresize'))
 }
 addEventListener('resize',updateViewportBounds);
+addEventListener('pageshow',updateViewportBounds);
+window.visualViewport?.addEventListener('resize',updateViewportBounds);
 if(typeof ResizeObserver==='function')new ResizeObserver(updateViewportBounds).observe($('viewport'));
 function nearestAction(){let doors=Object.keys(entrances).filter(canInteract);if(doors.length)return doors.sort((a,b)=>Math.hypot(hero.x-points[a].x,hero.y-points[a].y)-Math.hypot(hero.x-points[b].x,hero.y-points[b].y))[0];const active=targetForStage();if(active&&targetAvailable(active)&&canInteract(active))return active;let best=null,dist=Infinity;for(let id in points)if(targetAvailable(id)&&canInteract(id)){let p=byId(id),d=Math.hypot(hero.x-p.x,hero.y-p.y);if(d<dist){dist=d;best=id}}return best}
 function goTo(id){if(wardBlocks()&&bridgeClerics.some(g=>g.id===id))id='ward';if(overlayOpen||!targetAvailable(id)||hero.target===id)return;clearHeroRoute();if(canInteract(id))return interact(id);const dest=approachFor(id);if(!dest)return;hero.target=id;routeHero(dest)}
@@ -433,7 +449,7 @@ function tick(now,schedule=true){if(schedule&&window.phaserWorldActive)return;le
  if((uiTimer+=dt)>.085){uiTimer=0;drawMarkers();let near=nearestAction(),disabled=!near||overlayOpen,t=near?pointLabel(near):'Interact';if(interactionDisabled!==disabled){$('interact').disabled=disabled;interactionDisabled=disabled}if(interactionText!==t){$('interact').innerHTML='<span>◆</span>'+esc(t);interactionText=t}}
  renderMarkers();
  if((saveTimer+=dt)>4){saveTimer=0;save()}
- perfCount++;perfTime+=dt;if(perfTime>=2){$('game').dataset.fps=String(Math.round(perfCount/perfTime));perfTime=0;perfCount=0}requestAnimationFrame(tick)}
+ perfCount++;perfTime+=dt;if(perfTime>=2){$('game').dataset.fps=String(Math.round(perfCount/perfTime));perfTime=0;perfCount=0}if(schedule)requestAnimationFrame(tick)}
 function screenLocal(clientX,clientY){
  const r=$('viewport').getBoundingClientRect?.()||{left:0,top:0};
  return {x:clientX-r.left,y:clientY-r.top}
@@ -890,8 +906,8 @@ function drawEncounter(){let board=chess.board();show('<small class="kicker">CHE
 function chessTap(s){if(busy)return;let p=chess.get(s);if(p&&p.color==='w'){sel=s;drawEncounter();return}if(!sel)return;let from=sel;sel=null;let m;try{m=chess.move({from,to:s,promotion:'q'})}catch{encMsg='That move is not legal.';drawEncounter();return}const u=m.from+m.to+(m.promotion||'');
  if(encStep===0){if(!ENCOUNTER.answers.includes(u)){chess.undo();state.chessTries++;state.character.health=Math.max(1,state.character.health-4);save();encMsg='That move does not force mate in two against every defence.';drawEncounter();return}firstMove=u;encMsg='The warden is calculating…';busy=true;drawEncounter();let replies=Object.keys(ENCOUNTER.lines[u]);let chosen=replies[Math.floor(Math.random()*replies.length)],token=encToken;setTimeout(()=>{if(token!==encToken||!overlayOpen){busy=false;return}try{let a=chess.move({from:chosen.slice(0,2),to:chosen.slice(2,4),promotion:chosen[4]||'q'});encReply=chosen;encStep=1;encMsg='Warden: '+a.san+'. Find checkmate now.';busy=false;drawEncounter()}catch{busy=false;showEncounter(true)}},550);return}
  if(chess.isCheckmate()&&ENCOUNTER.lines[firstMove]?.[encReply]?.includes(u)){clue('The High Warden lost the binding contest. His oath and the acolytes’ hold on the bridge are broken; they retreated and freed the apprentice.');gain(80,2);stage(6);close();toast('The three clerics retreat. Return to Bram.')}else{chess.undo();state.chessTries++;state.character.health=Math.max(1,state.character.health-4);save();encMsg='That move does not deliver checkmate. Look again.';drawEncounter()}}
-function showComplete(){show('<div class="intro"><img src="assets/logo.png" class="intro-logo" alt=""><small class="kicker" style="margin-right:0">CHAPTER I · COMPLETE</small><h1>Alderwatch stands free</h1><p class="story">The bridge is open, the apprentice is safe, and hope returns to one small corner of Nonabel.</p></div><div class="card"><b>Experience: '+state.xp+' · Renown: '+state.renown+'</b><p>Courier ledger, Watchfires and Warden encounter completed.</p><p>Attempts: '+state.riddleTries+' ledger · '+state.wardTries+' ward · '+state.chessTries+' chess</p></div><div class="stack"><button id="review" class="primary">Review the journal</button><button id="continue" class="ghost">Keep exploring Alderwatch</button></div>');bind('review',showJournal);bind('continue',close)}
-function showIntro(){show('<div class="intro"><img class="intro-logo" src="assets/logo.png" alt="Adventure emblem"><small class="kicker" style="margin-right:0">FALL OF THE VEILED THRONE</small><h1>Welcome to Nonabel</h1><p class="story">The Veiled Dominion has cast its shadow over Nonabel. On a once-peaceful village road, a wanderer arrives to find the first thread of a much larger conspiracy.</p><button class="primary" id="enter">'+(profileReview?'Review character classes':state.stage?'Continue your journey':'Begin the adventure')+'</button><p class="guide-row">Tap to walk, drag to look around, pinch to zoom. Follow the gold quest marker. Talk to villagers, solve mysteries and master chess-based encounters.</p><p class="guide-row">'+(profileReview?'Character review · your original adventure is safe.':'Playable character and chapter preview · cinematic prologue not yet implemented.')+'</p></div>',{closeable:false});bind('enter',()=>{if(!state.character.created)return beginCharacterCreation(false);state.started=true;save();close()})}
+function showComplete(){show('<div class="intro"><img src="assets/icon-192.png" class="intro-logo" alt=""><small class="kicker" style="margin-right:0">CHAPTER I · COMPLETE</small><h1>Alderwatch stands free</h1><p class="story">The bridge is open, the apprentice is safe, and hope returns to one small corner of Nonabel.</p></div><div class="card"><b>Experience: '+state.xp+' · Renown: '+state.renown+'</b><p>Courier ledger, Watchfires and Warden encounter completed.</p><p>Attempts: '+state.riddleTries+' ledger · '+state.wardTries+' ward · '+state.chessTries+' chess</p></div><div class="stack"><button id="review" class="primary">Review the journal</button><button id="continue" class="ghost">Keep exploring Alderwatch</button></div>');bind('review',showJournal);bind('continue',close)}
+function showIntro(){show('<div class="intro"><img class="intro-logo" src="assets/icon-192.png" alt="Adventure emblem"><small class="kicker" style="margin-right:0">FALL OF THE VEILED THRONE</small><h1>Welcome to Nonabel</h1><p class="story">The Veiled Dominion has cast its shadow over Nonabel. On a once-peaceful village road, a wanderer arrives to find the first thread of a much larger conspiracy.</p><button class="primary" id="enter">'+(profileReview?'Review character classes':state.stage?'Continue your journey':'Begin the adventure')+'</button><p class="guide-row">Tap to walk, drag to look around, pinch to zoom. Follow the gold quest marker. Talk to villagers, solve mysteries and master chess-based encounters.</p><p class="guide-row">'+(profileReview?'Character review · your original adventure is safe.':'Playable character and chapter preview · cinematic prologue not yet implemented.')+'</p></div>',{closeable:false});bind('enter',()=>{if(!state.character.created)return beginCharacterCreation(false);state.started=true;save();close()})}
 refresh();renderActor(hero,false);npcs.forEach(a=>renderActor(a,false));drawMarkers();renderMarkers();if(!state.started)showIntro();else {$('overlay').hidden=true;toast('Journey resumed.');}requestAnimationFrame(tick);
 // Export deterministic rules for offline tests only.
 window.adventureRules={walk,nearest:(x,y)=>nav.nearest(x,y),path,segment:(x,y,xx,yy)=>nav.segment(x,y,xx,yy),evaluateWatchfire,attack:attacks,face,camLimits};
